@@ -1,0 +1,26 @@
+services:
+  backend:
+    build:
+      dockerfile: Dockerfile
+    container_name: SIREC_backend_api
+    restart: unless-stopped
+    environment:
+      DB_HOST: SIREC_db
+      DB_PORT: 5432
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${DB_NAME}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRATION: 1d
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/app
+      - /app/node_modules
+    networks:
+      - sirec_network
+
+networks:
+  sirec_network:
+    external: true
