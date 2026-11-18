@@ -96,3 +96,36 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 ## License
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+
+## HU-01 Crear proyecto (`POST /projects`)
+
+Módulo `src/projects` (diseño en *trazabilidad.pdf*). Requiere `Authorization: Bearer <token>`
+y un formulario `multipart/form-data` con `projectName`, `projectDescription` (opcional) y `file` (PDF ≤ 10 MB).
+
+| Respuesta | Cuándo |
+|---|---|
+| 201 | Proyecto creado en estado `open` con su documento v1 |
+| 400 | Título inválido (5–200 caracteres) o falta el archivo |
+| 401 | Sin sesión o token inválido |
+| 403 | El usuario no está registrado como autor |
+| 409 | El autor ya tiene un proyecto abierto con ese título |
+| 413 | El PDF pesa más de 10 MB |
+| 415 | El archivo no es un PDF real |
+
+Variables de entorno nuevas: `JWT_SECRET` (firma del token; el payload es `{ sub: uid, mail, roles }`)
+y `FILE_STORAGE_DIR` (carpeta de los manuscritos, por defecto `uploads/`).
+
+El esquema (tablas `project` y `document`, índice `ux_project_open_title_by_author`) vive en
+`00-SIREC-infraestructure`, rama `ingSoftware`.
+
+### Pruebas
+
+```bash
+npm test                    # unitarias
+npm run test:db:up          # PostgreSQL de pruebas en el puerto 5433 (Docker)
+npm run test:e2e            # integración PR-01 … PR-08
+npm run test:db:down
+```
+
+Las pruebas de integración crean el esquema aplicando los changesets de
+`../00-SIREC-infraestructure/liquibase` (se puede cambiar con `SIREC_INFRA_DIR`).

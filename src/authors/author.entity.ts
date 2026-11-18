@@ -1,31 +1,35 @@
 import { Entity, PrimaryColumn, Column, OneToOne, JoinColumn } from 'typeorm'
 import { User } from '../users/user.entity'
 
+/** Tabla `author`: un usuario es autor si tiene fila aquí (CA-06). */
 @Entity('author')
 export class Author {
     @PrimaryColumn()
     uid!: number;
 
-    @Column({ type: 'varchar', name: 'ORCID', nullable: true })
+    @Column({ type: 'varchar', name: 'orcid', nullable: true })
     orcid!: string | null;
 
-    @Column()
-    address_street!: string;
+    @Column({ type: 'varchar', length: 50 })
+    institution!: string;
 
-    @Column()
-    address_number!: string;
+    @Column({ type: 'varchar', nullable: true })
+    address_street!: string | null;
 
-    @Column()
-    address_col!: string;
+    @Column({ type: 'varchar', nullable: true })
+    address_number!: string | null;
 
-    @Column()
-    address_city!: string;
+    @Column({ type: 'varchar', nullable: true })
+    address_col!: string | null;
 
-    @Column()
-    address_state!: string;
+    @Column({ type: 'varchar', nullable: true })
+    address_city!: string | null;
 
-    @Column()
-    address_country!: string;
+    @Column({ type: 'varchar', nullable: true })
+    address_state!: string | null;
+
+    @Column({ type: 'varchar', nullable: true })
+    address_country!: string | null;
 
     @OneToOne(() => User)
     @JoinColumn({ name: 'uid' })

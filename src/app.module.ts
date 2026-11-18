@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule, ConfigService } from '@nestjs/config'
-import { TypeOrmModule } from '@nestjs/typeorm'
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { UsersModule } from './users/users.module';
+import { AuthModule } from './auth/auth.module';
+import { ProjectsModule } from './projects/projects.module';
 
 @Module({
   imports: [
@@ -23,11 +25,15 @@ import { UsersModule } from './users/users.module';
         database: config.get('DB_NAME'),
         entities: [__dirname + '/**/*.entity{.ts,.js}'],
         synchronize: false,
-        logging: true,
-      })
+        logging: config.get('DB_LOGGING') !== 'false',
+        // BIGINT/BIGSERIAL (project.id, document.id) llegan como number
+        parseInt8: true,
+      }),
     }),
 
-    UsersModule
+    UsersModule,
+    AuthModule,
+    ProjectsModule,
   ],
 
   controllers: [AppController],

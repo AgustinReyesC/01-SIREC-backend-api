@@ -1,0 +1,20 @@
+# Base de datos SOLO para las pruebas de integración (npm run test:e2e).
+# Puerto 5433 para no chocar con la BD de desarrollo (5432).
+#   docker compose -f docker-compose.test.yml up -d
+services:
+  postgres-test:
+    image: postgres:17
+    container_name: SIREC_db_test
+    environment:
+      POSTGRES_USER: sirec_test
+      POSTGRES_PASSWORD: sirec_test
+      POSTGRES_DB: sirec_test
+    ports:
+      - "5433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sirec_test -d sirec_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
