@@ -1,9 +1,9 @@
 import { ProjectStatus } from '../entities/project-status.enum';
 
-/** Resumen del manuscrito guardado (versión 1). */
+/** Resumen de una versión del manuscrito. */
 export class DocumentSummary {
   documentId!: number;
-  versionNumber!: 1;
+  versionNumber!: 1 | 2;
   fileName!: string;
   uploadedAt!: Date;
 }

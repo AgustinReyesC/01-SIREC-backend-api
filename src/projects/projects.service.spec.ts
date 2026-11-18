@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   InternalServerErrorException,
   Logger,
+  NotFoundException,
 } from '@nestjs/common';
 import { DataSource, QueryFailedError } from 'typeorm';
 import { Author } from '../authors/author.entity';
@@ -30,6 +31,8 @@ describe('ProjectsService', () => {
   let failOn: 'none' | 'document' | 'commit';
   let queryRunner: any;
   let storage: jest.Mocked<FileStorage>;
+  let projectRepository: { find: jest.Mock };
+  let documentRepository: { findOne: jest.Mock };
   let service: ProjectsService;
 
   // Los errores 500 se registran con Logger; aquí no ensucian la salida.
@@ -88,11 +91,17 @@ describe('ProjectsService', () => {
 
     storage = {
       save: jest.fn(async (key: string, _content: Buffer) => key),
+      read: jest.fn(async (_key: string) => Buffer.from('%PDF-1.7')),
       delete: jest.fn(async (_key: string) => undefined),
     };
 
+    projectRepository = { find: jest.fn(async () => []) };
+    documentRepository = { findOne: jest.fn(async () => null) };
+
     const dataSource = {
       createQueryRunner: () => queryRunner,
+      getRepository: (entity: unknown) =>
+        entity === Project ? projectRepository : documentRepository,
     } as unknown as DataSource;
     service = new ProjectsService(dataSource, storage);
   });
@@ -209,5 +218,92 @@ describe('ProjectsService', () => {
     await expect(service.createProject(5, dto, file)).rejects.toBeInstanceOf(
       InternalServerErrorException,
     );
+  });
+
+  describe('apoyo a HU-01: consultar mis proyectos', () => {
+    it('regresa solo los proyectos del autor, con sus versiones', async () => {
+      projectRepository.find.mockResolvedValueOnce([
+        {
+          id: 42,
+          projectName: 'Mi manuscrito',
+          projectDescription: null,
+          projectStatus: ProjectStatus.OPEN,
+          createdAt,
+          documents: [
+            { id: 7, versionNumber: 1, fileName: 'manuscrito.pdf', createdAt },
+          ],
+        },
+      ]);
+
+      const result = await service.findMyProjects(5);
+
+      expect(projectRepository.find).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { authorId: 5 } }),
+      );
+      expect(result).toEqual([
+        {
+          projectId: 42,
+          projectName: 'Mi manuscrito',
+          projectDescription: null,
+          projectStatus: ProjectStatus.OPEN,
+          createdAt,
+          documents: [
+            {
+              documentId: 7,
+              versionNumber: 1,
+              fileName: 'manuscrito.pdf',
+              uploadedAt: createdAt,
+            },
+          ],
+        },
+      ]);
+    });
+
+    it('regresa una lista vacía si el autor no tiene proyectos', async () => {
+      await expect(service.findMyProjects(5)).resolves.toEqual([]);
+    });
+  });
+
+  describe('apoyo a HU-01: abrir mi manuscrito', () => {
+    it('busca el documento solo entre los proyectos del autor y lee su archivo', async () => {
+      documentRepository.findOne.mockResolvedValueOnce({
+        id: 7,
+        fileName: 'manuscrito.pdf',
+        fileUrl: 'projects/42/v1.pdf',
+      });
+
+      const result = await service.getDocumentFile(5, 42, 1);
+
+      expect(documentRepository.findOne).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { projectId: 42, versionNumber: 1, project: { authorId: 5 } },
+        }),
+      );
+      expect(storage.read).toHaveBeenCalledWith('projects/42/v1.pdf');
+      expect(result).toEqual({
+        fileName: 'manuscrito.pdf',
+        content: Buffer.from('%PDF-1.7'),
+      });
+    });
+
+    it('responde 404 si el proyecto no existe o es de otro autor', async () => {
+      await expect(service.getDocumentFile(5, 42, 1)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(storage.read).not.toHaveBeenCalled();
+    });
+
+    it('responde 404 si el archivo ya no está en el almacenamiento', async () => {
+      documentRepository.findOne.mockResolvedValueOnce({
+        id: 7,
+        fileName: 'manuscrito.pdf',
+        fileUrl: 'projects/42/v1.pdf',
+      });
+      storage.read.mockRejectedValueOnce(new Error('ENOENT'));
+
+      await expect(service.getDocumentFile(5, 42, 1)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
   });
 });

@@ -36,4 +36,11 @@ describe('LocalFileStorage', () => {
       storage.save('../fuera.pdf', Buffer.from('x')),
     ).rejects.toThrow('Llave de archivo inválida');
   });
+
+  it('lee un archivo guardado', async () => {
+    await storage.save('projects/1/v1.pdf', Buffer.from('%PDF-1.7'));
+    await expect(storage.read('projects/1/v1.pdf')).resolves.toEqual(
+      Buffer.from('%PDF-1.7'),
+    );
+  });
 });

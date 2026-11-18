@@ -6,11 +6,14 @@ import {
   Injectable,
   InternalServerErrorException,
   Logger,
+  NotFoundException,
 } from '@nestjs/common';
 import { DataSource, EntityManager, QueryFailedError } from 'typeorm';
 import { Author } from '../authors/author.entity';
 import { CreateProjectDto } from './dto/create-project.dto';
-import { ProjectCreatedDto } from './dto/project-created.dto';
+import { DocumentSummary, ProjectCreatedDto } from './dto/project-created.dto';
+import type { DocumentFile } from './dto/project-summary.dto';
+import { ProjectSummaryDto } from './dto/project-summary.dto';
 import { ProjectDocument } from './entities/project-document.entity';
 import { ProjectStatus } from './entities/project-status.enum';
 import { Project } from './entities/project.entity';
@@ -22,8 +25,9 @@ const OPEN_TITLE_UNIQUE_INDEX = 'ux_project_open_title_by_author';
 const PG_UNIQUE_VIOLATION = '23505';
 
 const TITLE_TAKEN_MESSAGE = 'Ya tienes un proyecto abierto con ese título.';
+const DOCUMENT_NOT_FOUND_MESSAGE = 'No se encontró el documento.';
 
-/** Registra un proyecto nuevo con su manuscrito (HU-01). */
+/** Registra un proyecto nuevo con su manuscrito (HU-01) y lo consulta. */
 @Injectable()
 export class ProjectsService {
   private readonly logger = new Logger(ProjectsService.name);
@@ -91,6 +95,68 @@ export class ProjectsService {
     }
   }
 
+  /** Apoyo a HU-01: el autor consulta sus propios proyectos (más reciente primero). */
+  async findMyProjects(authorId: number): Promise<ProjectSummaryDto[]> {
+    const projects = await this.dataSource.getRepository(Project).find({
+      where: { authorId },
+      relations: { documents: true },
+      order: {
+        createdAt: 'DESC',
+        id: 'DESC',
+        documents: { versionNumber: 'ASC' },
+      },
+    });
+
+    return projects.map((project) => ({
+      projectId: Number(project.id),
+      projectName: project.projectName,
+      projectDescription: project.projectDescription,
+      projectStatus: project.projectStatus,
+      createdAt: project.createdAt,
+      documents: (project.documents ?? []).map((document) =>
+        this.toDocumentSummary(document),
+      ),
+    }));
+  }
+
+  /**
+   * Apoyo a HU-01: el autor abre una versión de su manuscrito. Si el proyecto
+   * no existe o es de otro autor responde 404, para no revelar que existe.
+   */
+  async getDocumentFile(
+    authorId: number,
+    projectId: number,
+    versionNumber: number,
+  ): Promise<DocumentFile> {
+    const document = await this.dataSource
+      .getRepository(ProjectDocument)
+      .findOne({
+        where: {
+          projectId,
+          versionNumber: versionNumber as 1 | 2,
+          project: { authorId },
+        },
+        relations: { project: true },
+      });
+
+    if (!document) {
+      throw new NotFoundException(DOCUMENT_NOT_FOUND_MESSAGE);
+    }
+
+    try {
+      return {
+        fileName: document.fileName,
+        content: await this.storage.read(document.fileUrl),
+      };
+    } catch (error) {
+      this.logger.error(
+        `No se encontró el archivo ${document.fileUrl} del documento ${document.id}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw new NotFoundException(DOCUMENT_NOT_FOUND_MESSAGE);
+    }
+  }
+
   /** CA-06: el usuario debe estar registrado en la tabla author. */
   private async assertIsAuthor(
     manager: EntityManager,
@@ -135,12 +201,16 @@ export class ProjectsService {
       projectId: Number(project.id),
       projectName: project.projectName,
       projectStatus: project.projectStatus,
-      document: {
-        documentId: Number(document.id),
-        versionNumber: 1,
-        fileName: document.fileName,
-        uploadedAt: document.createdAt,
-      },
+      document: this.toDocumentSummary(document),
+    };
+  }
+
+  private toDocumentSummary(document: ProjectDocument): DocumentSummary {
+    return {
+      documentId: Number(document.id),
+      versionNumber: document.versionNumber,
+      fileName: document.fileName,
+      uploadedAt: document.createdAt,
     };
   }
 

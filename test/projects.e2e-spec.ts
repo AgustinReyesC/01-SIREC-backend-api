@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-return -- pruebas: respuestas HTTP y mocks sin tipo */
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call -- pruebas: respuestas HTTP y mocks sin tipo */
 import { INestApplication, Logger, ValidationPipe } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
@@ -341,5 +341,109 @@ describe('POST /projects (HU-01 Crear proyecto)', () => {
         DROP FUNCTION fn_test_fail_document();
       `);
     }
+  });
+
+  describe('apoyo a HU-01: el autor ve lo que creó', () => {
+    const binary = (
+      res: any,
+      callback: (err: Error | null, body: Buffer) => void,
+    ) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => chunks.push(chunk));
+      res.on('end', () => callback(null, Buffer.concat(chunks)));
+    };
+
+    const createAs = async (
+      uid: number,
+      projectName: string,
+      content: ReturnType<typeof pdf>,
+    ) =>
+      (
+        await createProject(
+          tokenFor(uid, ['author']),
+          { projectName },
+          validPdf(content),
+        ).expect(201)
+      ).body.projectId as number;
+
+    it('GET /projects/mine regresa solo los proyectos del autor, el más reciente primero', async () => {
+      await createAs(users.author, 'Primer proyecto', pdf('uno'));
+      await createAs(users.otherAuthor, 'Proyecto de otro autor', pdf('otro'));
+      await createAs(users.author, 'Segundo proyecto', pdf('dos'));
+
+      const res = await request(app.getHttpServer())
+        .get('/projects/mine')
+        .set('Authorization', tokenFor(users.author, ['author']))
+        .expect(200);
+
+      expect(res.body.map((p: any) => p.projectName)).toEqual([
+        'Segundo proyecto',
+        'Primer proyecto',
+      ]);
+      expect(res.body[0]).toEqual({
+        projectId: expect.any(Number),
+        projectName: 'Segundo proyecto',
+        projectDescription: null,
+        projectStatus: 'open',
+        createdAt: expect.any(String),
+        documents: [
+          {
+            documentId: expect.any(Number),
+            versionNumber: 1,
+            fileName: 'manuscrito.pdf',
+            uploadedAt: expect.any(String),
+          },
+        ],
+      });
+    });
+
+    it('GET /projects/mine sin sesión responde 401', async () => {
+      await request(app.getHttpServer()).get('/projects/mine').expect(401);
+    });
+
+    it('GET /projects/:id/documents/1 entrega el PDF a su autor', async () => {
+      const manuscript = pdf('contenido para descargar');
+      const projectId = await createAs(
+        users.author,
+        'Proyecto descargable',
+        manuscript,
+      );
+
+      const res = await request(app.getHttpServer())
+        .get(`/projects/${projectId}/documents/1`)
+        .set('Authorization', tokenFor(users.author, ['author']))
+        .buffer(true)
+        .parse(binary)
+        .expect(200);
+
+      expect(res.headers['content-type']).toContain('application/pdf');
+      expect(res.headers['content-disposition']).toContain('manuscrito.pdf');
+      expect(res.body).toEqual(manuscript);
+    });
+
+    it('GET /projects/:id/documents/1 de otro autor responde 404', async () => {
+      const projectId = await createAs(users.author, 'Proyecto privado', pdf());
+
+      await request(app.getHttpServer())
+        .get(`/projects/${projectId}/documents/1`)
+        .set('Authorization', tokenFor(users.otherAuthor, ['author']))
+        .expect(404);
+    });
+
+    it('GET /projects/:id/documents/2 que todavía no existe responde 404', async () => {
+      const projectId = await createAs(users.author, 'Proyecto solo v1', pdf());
+
+      await request(app.getHttpServer())
+        .get(`/projects/${projectId}/documents/2`)
+        .set('Authorization', tokenFor(users.author, ['author']))
+        .expect(404);
+    });
+
+    it('GET /projects/abc/documents/1 responde 400', async () => {
+      await request(app.getHttpServer())
+        .get('/projects/abc/documents/1')
+        .set('Authorization', tokenFor(users.author, ['author']))
+        .expect(400);
+    });
   });
 });

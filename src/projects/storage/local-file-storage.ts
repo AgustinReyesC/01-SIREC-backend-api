@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { FileStorage } from './file-storage.interface';
 
@@ -15,6 +15,10 @@ export class LocalFileStorage implements FileStorage {
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, content);
     return key;
+  }
+
+  read(key: string): Promise<Buffer> {
+    return readFile(this.resolveKey(key));
   }
 
   async delete(key: string): Promise<void> {

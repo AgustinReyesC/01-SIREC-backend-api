@@ -6,6 +6,8 @@
 export interface FileStorage {
   /** Guarda el contenido bajo `key` y regresa la ruta que va en file_url. */
   save(key: string, content: Buffer): Promise<string>;
+  /** Lee el archivo guardado bajo `key`. Falla si no existe. */
+  read(key: string): Promise<Buffer>;
   /** Borra el archivo guardado bajo `key`. No falla si ya no existe. */
   delete(key: string): Promise<void>;
 }

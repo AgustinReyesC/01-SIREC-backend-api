@@ -97,6 +97,17 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
 
+## Inicio de sesión (`POST /auth/login`)
+
+Cuerpo JSON `{ mail, password, role }`, con `role` igual a `author`, `reviewer` o `administrator`.
+Responde `{ accessToken, user }`. El token (`JWT_SECRET`, vence en `JWT_EXPIRATION`, por defecto `1d`)
+solo lleva el rol con que se entró. Errores: 400 datos inválidos · 401 correo o contraseña incorrectos ·
+403 sin ese rol o cuenta desactivada.
+
+Usuarios de prueba (contraseña `Prueba123!`): `npm run dev:seed-users` crea
+`autor.prueba@sirec.dev`, `revisor.prueba@sirec.dev`, `admin.prueba@sirec.dev` y
+`autor.revisor.prueba@sirec.dev` (autor y revisor) en la BD del `.env`.
+
 ## HU-01 Crear proyecto (`POST /projects`)
 
 Módulo `src/projects` (diseño en *trazabilidad.pdf*). Requiere `Authorization: Bearer <token>`
@@ -111,6 +122,13 @@ y un formulario `multipart/form-data` con `projectName`, `projectDescription` (o
 | 409 | El autor ya tiene un proyecto abierto con ese título |
 | 413 | El PDF pesa más de 10 MB |
 | 415 | El archivo no es un PDF real |
+
+### Consulta (apoyo a HU-01)
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /projects/mine` | Proyectos del autor con sesión, el más reciente primero, con sus versiones |
+| `GET /projects/:projectId/documents/:versionNumber` | El PDF de esa versión; 404 si no existe o es de otro autor |
 
 Variables de entorno nuevas: `JWT_SECRET` (firma del token; el payload es `{ sub: uid, mail, roles }`)
 y `FILE_STORAGE_DIR` (carpeta de los manuscritos, por defecto `uploads/`).
